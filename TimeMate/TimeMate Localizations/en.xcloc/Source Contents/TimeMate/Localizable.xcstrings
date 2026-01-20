@@ -1,0 +1,22 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@: %lld horas de diferencia" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$lld horas de diferencia"
+          }
+        }
+      }
+    },
+    "Diferencia Horaria" : {
+
+    },
+    "Obteniendo ubicación..." : {
+
+    }
+  },
+  "version" : "1.0"
+}
