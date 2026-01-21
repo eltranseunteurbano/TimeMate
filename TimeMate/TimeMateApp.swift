@@ -13,7 +13,7 @@ struct TimeMateApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            TimeMateAppView()
         }
     }
 }
