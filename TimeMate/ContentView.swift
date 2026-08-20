@@ -21,7 +21,6 @@ struct DateFormatterCache {
 }
 
 // Actor para manejar la búsqueda de zonas horarias en background con cache y optimización
-// Actor para manejar la búsqueda de zonas horarias en background con cache y optimización
 actor TimeZoneDataSource {
     struct SearchableTimeZone: Identifiable, Hashable {
         let id = UUID()
@@ -52,93 +51,59 @@ actor TimeZoneDataSource {
         "Europe/Istanbul", "Asia/Jerusalem", "Pacific/Honolulu", "America/Anchorage"
     ]
     
-    init() {
-        let identifiers = TimeZone.knownTimeZoneIdentifiers
-        var all: [SearchableTimeZone] = []
-        var common: [SearchableTimeZone] = []
-        
-        for id in identifiers {
-            let components = id.split(separator: "/")
-            let region = components.first.map(String.init) ?? "Other"
-            let city = components.last?.replacingOccurrences(of: "_", with: " ") ?? id
-            let flag = TimeZoneItem.countryFlag(for: id)
-            
-            let item = SearchableTimeZone(
-                identifier: id,
-                displayName: city,
-                region: region,
-                flag: flag,
-                searchString: (id + " " + city).lowercased()
-            )
-            
-            all.append(item)
-            if commonIdentifiers.contains(id) {
-                common.append(item)
-            }
-        }
-        
-        self.allTimeZones = all
-        self.commonTimeZones = common
+    // Construye una entrada buscable para un identifier IANA
+    private static func makeEntry(for id: String) -> SearchableTimeZone {
+        let components = id.split(separator: "/")
+        let region = components.first.map(String.init) ?? "Other"
+        let city = components.last?.replacingOccurrences(of: "_", with: " ") ?? id
+        // Incluye el país (localizado al idioma del dispositivo) para poder
+        // buscar por nombre de país, ej. "rusia" -> Europe/Moscow.
+        let country = TimeZoneCountry.name(for: id)
+        let searchTerms = [id, city, country].compactMap { $0 }.joined(separator: " ")
+        return SearchableTimeZone(
+            identifier: id,
+            displayName: city,
+            region: region,
+            flag: TimeZoneItem.countryFlag(for: id),
+            searchString: searchTerms.lowercased()
+        )
     }
-    
+
+    // Solo construye las 50 comunes al iniciar (rápido, no bloquea el arranque).
+    // La lista completa (~400) se construye perezosamente en search(), la
+    // primera vez que hace falta una búsqueda fuera de las comunes.
+    init() {
+        self.commonTimeZones = commonIdentifiers.map(Self.makeEntry(for:))
+    }
+
     func search(query: String) -> [SearchableTimeZone] {
         // 0. Revisar Cache
         let lowerQuery = query.lowercased()
         if let cached = searchCache[lowerQuery] {
             return cached
         }
-        
+
         // 1. Si está vacío, devolver comunes
         if query.isEmpty {
             return commonTimeZones
         }
-        
+
         // 2. Buscar primero en comunes (rápido)
         let commonMatches = commonTimeZones.filter { $0.searchString.contains(lowerQuery) }
-        
+
         // 3. Resultado rápido
         if !commonMatches.isEmpty || query.count < 3 {
             searchCache[lowerQuery] = commonMatches
             return commonMatches
         }
-        
-        // 4. Búsqueda Full
+
+        // 4. Búsqueda Full (carga perezosa de la lista completa la primera vez)
+        if allTimeZones.isEmpty {
+            allTimeZones = TimeZone.knownTimeZoneIdentifiers.map(Self.makeEntry(for:))
+        }
         let allMatches = allTimeZones.filter { $0.searchString.contains(lowerQuery) }
         searchCache[lowerQuery] = allMatches
         return allMatches
-    }
-}
-
-// Wrapper principal
-struct TimeMateAppView: View {
-    @State private var showSplash = true
-    var body: some View {
-        ZStack {
-            if showSplash {
-                SplashScreen().transition(.opacity)
-            } else {
-                ContentView().transition(.opacity)
-            }
-        }
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                withAnimation(.easeOut(duration: 0.5)) { showSplash = false }
-            }
-        }
-    }
-}
-
-// Splash Screen
-struct SplashScreen: View {
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VStack(spacing: 20) {
-                Image(systemName: "clock.fill").font(.system(size: 80)).foregroundColor(.blue)
-                Text("TimeMate").font(.system(size: 40, weight: .bold, design: .monospaced)).foregroundColor(.white)
-                Text("v1.0").font(.system(size: 16, weight: .medium, design: .monospaced)).foregroundColor(.gray)
-            }
-        }
     }
 }
 
@@ -158,48 +123,47 @@ struct ContentView: View {
     @StateObject private var tzDataSource = TimeZoneDataSourceWrapper()
     
     var body: some View {
-        // TimelineView para renderizado eficiente
-        TimelineView(.periodic(from: .now, by: 1.0)) { context in
-            let currentTime = context.date
-            
-            ZStack {
-                Color.black.ignoresSafeArea()
-                
-                // Gestos
-                Color.white.opacity(0.001)
-                    .onTapGesture { resetInactivityTimer() }
-                    .onTapGesture(count: 2) {
-                        if isIdle { resetInactivityTimer() }
-                        else { withAnimation { isIdle = true } }
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            // Gestos
+            Color.white.opacity(0.001)
+                .onTapGesture { resetInactivityTimer() }
+                .onTapGesture(count: 2) {
+                    if isIdle { resetInactivityTimer() }
+                    else { withAnimation { isIdle = true } }
+                }
+
+            VStack(spacing: 0) {
+                // Header (fuera del TimelineView: no depende del tick del reloj)
+                headerView
+                    .opacity(isIdle ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.5), value: isIdle)
+
+                Spacer()
+
+                // Reloj Principal — único que necesita re-renderizarse cada segundo
+                TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                    mainClockView(currentTime: context.date)
+                        .onChange(of: context.date) { _ in checkInactivity() }
+                }
+                .opacity(isIdle ? 0.5 : 1)
+                .animation(.easeInOut(duration: 0.5), value: isIdle)
+                .animation(.spring(response: 0.6, dampingFraction: 0.8), value: is24HourFormat)
+
+                Spacer()
+
+                // Relojes Secundarios
+                if !timeZones.isEmpty {
+                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                        secondaryClocksView(currentTime: context.date)
                     }
-                
-                VStack(spacing: 0) {
-                    // Header
-                    headerView
-                        .opacity(isIdle ? 0 : 1)
-                        .animation(.easeInOut(duration: 0.5), value: isIdle)
-                    
-                    Spacer()
-                    
-                    // Reloj Principal
-                    mainClockView(currentTime: currentTime)
-                        .opacity(isIdle ? 0.5 : 1)
-                        .animation(.easeInOut(duration: 0.5), value: isIdle)
-                        .animation(.spring(response: 0.6, dampingFraction: 0.8), value: is24HourFormat)
-                    
-                    Spacer()
-                    
-                    // Relojes Secundarios
-                    if !timeZones.isEmpty {
-                        secondaryClocksView(currentTime: currentTime)
-                            .padding(.bottom, 50)
-                            .opacity(isIdle ? 0.3 : 1)
-                            .animation(.easeInOut(duration: 0.5), value: isIdle)
-                            .animation(.spring(response: 0.6, dampingFraction: 0.8), value: is24HourFormat)
-                    }
+                    .padding(.bottom, 50)
+                    .opacity(isIdle ? 0.3 : 1)
+                    .animation(.easeInOut(duration: 0.5), value: isIdle)
+                    .animation(.spring(response: 0.6, dampingFraction: 0.8), value: is24HourFormat)
                 }
             }
-            .onChange(of: currentTime) { _ in checkInactivity() }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(timeZones: $timeZones, dataSource: tzDataSource)
