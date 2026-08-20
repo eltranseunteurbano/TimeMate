@@ -111,11 +111,7 @@ struct ContentView: View {
     @State private var is24HourFormat = true
     @State private var showSettings = false
     
-    @State private var timeZones: [TimeZoneItem] = [
-        TimeZoneItem(name: "São Paulo", timeZone: TimeZone(identifier: "America/Sao_Paulo") ?? TimeZone.current),
-        TimeZoneItem(name: "Tampa", timeZone: TimeZone(identifier: "America/New_York") ?? TimeZone.current),
-        TimeZoneItem(name: "Madrid", timeZone: TimeZone(identifier: "Europe/Madrid") ?? TimeZone.current)
-    ]
+    @State private var timeZones: [TimeZoneItem] = TimeZoneItem.loadSaved()
     
     @State private var isIdle = false
     @State private var lastInteractionTime = Date()
@@ -168,6 +164,7 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView(timeZones: $timeZones, dataSource: tzDataSource)
         }
+        .onChange(of: timeZones) { _ in TimeZoneItem.persist(timeZones) }
     }
     
     var headerView: some View {
