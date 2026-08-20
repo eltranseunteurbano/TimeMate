@@ -205,17 +205,19 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 Text(hourMinuteString(for: currentTime, in: .current))
                     .contentTransition(.numericText())
+                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: currentTime)
                     .font(.system(size: 150, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
                     .id("main" + (is24HourFormat ? "24" : "12"))
-                
+
                 Text(":")
                     .font(.system(size: 150, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
                     .opacity(0.5)
-                
+
                 Text(secondsString(for: currentTime))
                     .contentTransition(.numericText())
+                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: currentTime)
                     .font(.system(size: 150, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
                     .opacity(0.5)
@@ -257,17 +259,19 @@ struct ContentView: View {
                     HStack(spacing: 0) {
                         Text(hourMinuteString(for: currentTime, in: zone.timeZone))
                             .contentTransition(.numericText())
+                            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: currentTime)
                             .font(.system(size: 40, weight: .semibold, design: .monospaced))
                             .foregroundColor(.white)
                             .id("sub" + zone.id.uuidString + (is24HourFormat ? "24" : "12"))
-                        
+
                         Text(":")
                             .font(.system(size: 40, weight: .semibold, design: .monospaced))
                             .foregroundColor(.white)
                             .opacity(0.5)
-                        
+
                         Text(secondsString(for: currentTime))
                             .contentTransition(.numericText())
+                            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: currentTime)
                             .font(.system(size: 40, weight: .semibold, design: .monospaced))
                             .foregroundColor(.white)
                             .opacity(0.5)
